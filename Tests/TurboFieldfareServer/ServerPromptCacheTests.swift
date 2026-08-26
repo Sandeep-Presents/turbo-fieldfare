@@ -217,7 +217,7 @@ struct ServerPromptCacheTests {
         }
     }
 
-    /// The prompt-cache domain used to cover six configuration fields and
+    /// The prompt-cache domain used to cover configuration fields only and
     /// nothing else, while roughly nineteen `TURBO_FIELDFARE_VISION_*` switches
     /// select kernels - one of them set to `0` picks a different attention path
     /// and costs 55% of the encode. A prefix built under one selection could be
@@ -230,6 +230,10 @@ struct ServerPromptCacheTests {
             runtime: runtime,
             environment: ["TURBO_FIELDFARE_VISION_ATTENTION_MPP": "0"])
         #expect(plain != switched, "a kernel switch did not change cache identity")
+        let unprotected = RuntimeConfiguration(prefillWatchdogProtectionEnabled: false)
+        #expect(ServerModelSession.runtimeIdentityString(
+            runtime: unprotected, environment: [:]) != plain,
+            "watchdog mode did not change cache identity")
 
         // Unrelated variables stay out of it, or every shell would invalidate.
         #expect(ServerModelSession.runtimeIdentityString(

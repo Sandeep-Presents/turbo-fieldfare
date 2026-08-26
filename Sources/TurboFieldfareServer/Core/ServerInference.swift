@@ -2,7 +2,13 @@ import CryptoKit
 import Foundation
 import TurboFieldfare
 
+public enum ServerGenerationProgress: Equatable, Sendable {
+    case prefill(done: Int, total: Int)
+    case decode(completionTokens: Int)
+}
+
 public enum ServerInferenceEvent: Equatable, Sendable {
+    case progress(ServerGenerationProgress)
     case content(String)
     case toolCall(ParsedToolCall)
 }
@@ -491,7 +497,7 @@ public actor ServerModelSession: ServerInferenceBackend {
     private let visionRuntime: VisionRuntime?
     private let visionResidencyPolicy: VisionResidencyPolicy
 
-    /// What the cached KV was actually produced by. Six configuration fields
+    /// What the cached KV was actually produced by. Seven configuration fields
     /// plus every `TURBO_FIELDFARE_*` variable in the environment: those select
     /// kernels - about nineteen vision switches alone - and one of them set to
     /// `0` silently picks a different attention path. Leaving them out meant a
@@ -507,6 +513,7 @@ public actor ServerModelSession: ServerInferenceBackend {
             runtime.rdadvisePolicy.rawValue,
             runtime.prefillPolicy.rawValue,
             String(runtime.prefillChunkTokens),
+            String(runtime.prefillWatchdogProtectionEnabled),
             runtime.headPath.rawValue,
         ]
         let switches = environment
@@ -988,9 +995,10 @@ public actor ServerModelSession: ServerInferenceBackend {
                         }
                     }
                     switch progress {
-                    case .prefill:
-                        break
-                    case .token(_, let tokenID, let delta):
+                    case .prefill(let done, let total):
+                        onEvent(.progress(.prefill(done: done, total: total)))
+                    case .token(let index, let tokenID, let delta):
+                        onEvent(.progress(.decode(completionTokens: index + 1)))
                         let events = if let decoder {
                             try decoder.consume(tokenID: tokenID, delta: delta)
                         } else {

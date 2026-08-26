@@ -12,6 +12,7 @@ public struct ServerArguments: Equatable, Sendable {
     public let expertCachePolicy: RuntimeExpertCachePolicy
     public let prefillPolicy: RuntimePrefillPolicy
     public let prefillChunkTokens: Int
+    public let prefillWatchdogProtectionEnabled: Bool
     public let rdadvisePolicy: RDAdvicePolicyMode
     public let visionPack: String?
     public let visionResidency: VisionResidencyPolicy
@@ -36,6 +37,8 @@ public struct ServerArguments: Equatable, Sendable {
       --prefill-chunk-tokens <n> Prefill chunk size: 32, 64, 128, or 256
                                  (default 128). Each chunk re-reads the routed
                                  expert pool, so larger chunks read less.
+      --prefill-watchdog-protection on|off
+                                 Bound long full-attention Metal work (default on).
       --rdadvise <s>             Read-advice policy: off, default, bounded, or adaptive
                                  (default off).
       --help                     Show this help.
@@ -69,6 +72,7 @@ public struct ServerArguments: Equatable, Sendable {
             rdadvisePolicy: rdadvisePolicy,
             prefillEnabled: prefillPolicy == .chunked,
             prefillChunkTokens: prefillChunkTokens,
+            prefillWatchdogProtectionEnabled: prefillWatchdogProtectionEnabled,
             forceLogitsHead: forceLogitsHead)
     }
 
@@ -85,6 +89,7 @@ public struct ServerArguments: Equatable, Sendable {
         var expertCachePolicy = RuntimeExpertCachePolicy.lfu
         var prefillPolicy = RuntimePrefillPolicy.chunked
         var prefillChunkTokens = 128
+        var prefillWatchdogProtectionEnabled = true
         var rdadvisePolicy = RDAdvicePolicyMode.off
         var index = 0
         while index < input.count {
@@ -153,9 +158,20 @@ public struct ServerArguments: Equatable, Sendable {
             case "--prefill-chunk-tokens":
                 guard let parsed = Int(value),
                       RuntimeConfiguration.allowedPrefillChunkTokens.contains(parsed) else {
-                    throw ServerArgumentError.invalid("--prefill-chunk-tokens must be 32, 64, or 128")
+                    throw ServerArgumentError.invalid(
+                        "--prefill-chunk-tokens must be one of "
+                            + RuntimeConfiguration.allowedPrefillChunkTokens
+                                .map(String.init).joined(separator: ", "))
                 }
                 prefillChunkTokens = parsed
+            case "--prefill-watchdog-protection":
+                switch value {
+                case "on": prefillWatchdogProtectionEnabled = true
+                case "off": prefillWatchdogProtectionEnabled = false
+                default:
+                    throw ServerArgumentError.invalid(
+                        "--prefill-watchdog-protection must be on or off")
+                }
             case "--rdadvise":
                 guard let parsed = RDAdvicePolicyMode(rawValue: value) else {
                     throw ServerArgumentError.invalid(
@@ -177,6 +193,8 @@ public struct ServerArguments: Equatable, Sendable {
                                expertCachePolicy: expertCachePolicy,
                                prefillPolicy: prefillPolicy,
                                prefillChunkTokens: prefillChunkTokens,
+                               prefillWatchdogProtectionEnabled:
+                                prefillWatchdogProtectionEnabled,
                                rdadvisePolicy: rdadvisePolicy,
                                visionPack: visionPack,
                                visionResidency: visionResidency)
